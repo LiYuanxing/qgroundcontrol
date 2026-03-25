@@ -285,6 +285,30 @@ else()
     list(APPEND QGC_RESOURCES ${CMAKE_SOURCE_DIR}/src/UTMSP/dummy/utmsp_dummy.qrc)
 endif()
 
+# androiddeployqt resolves QML paths next to qmldir on disk; canonical sources live under
+# src/UTMSP. Mirror them here so Qt Creator / androiddeployqt can open the files.
+set(_qgc_utmsp_qml_deploy_dir "${CMAKE_SOURCE_DIR}/src/QmlControls/QGroundControl/UTMSP")
+if(QGC_UTM_ADAPTER)
+    set(_qgc_utmsp_qml_src_dir "${CMAKE_SOURCE_DIR}/src/UTMSP")
+else()
+    set(_qgc_utmsp_qml_src_dir "${CMAKE_SOURCE_DIR}/src/UTMSP/dummy")
+endif()
+foreach(_qgc_utmsp_qml IN ITEMS
+        UTMSPActivationStatusBar.qml
+        UTMSPAdapterEditor.qml
+        UTMSPFlightStatusIndicator.qml
+        UTMSPMapPolygonVisuals.qml
+        UTMSPMapVisuals.qml
+        UTMSPNotificationSlider.qml
+        UTMSPStateStorage.qml
+    )
+    configure_file(
+        "${_qgc_utmsp_qml_src_dir}/${_qgc_utmsp_qml}"
+        "${_qgc_utmsp_qml_deploy_dir}/${_qgc_utmsp_qml}"
+        COPYONLY
+    )
+endforeach()
+
 if(QGC_BUILD_TESTING)
     list(APPEND QGC_RESOURCES ${CMAKE_SOURCE_DIR}/test/UnitTest.qrc)
 endif()
@@ -477,10 +501,25 @@ elseif(ANDROID)
 
     list(APPEND QT_ANDROID_MULTI_ABI_FORWARD_VARS QGC_STABLE_BUILD QT_HOST_PATH)
 
-    CPMAddPackage(
-        NAME android_openssl
-        URL https://github.com/KDAB/android_openssl/archive/refs/heads/master.zip
+    # android_openssl was previously fetched as a GitHub zip; CMake's download uses curl +
+    # Schannel on Windows, which often fails mid-transfer on HTTP/2 (CURLE_RECV_ERROR 56).
+    # Git clone uses Git's TLS stack and is typically reliable. Override with a local tree if needed.
+    set(QGC_ANDROID_OPENSSL_SOURCE_DIR "" CACHE PATH
+        "Optional path to a local KDAB/android_openssl checkout; when set, skips git download."
     )
+    if(QGC_ANDROID_OPENSSL_SOURCE_DIR AND IS_DIRECTORY "${QGC_ANDROID_OPENSSL_SOURCE_DIR}")
+        CPMAddPackage(
+            NAME android_openssl
+            SOURCE_DIR "${QGC_ANDROID_OPENSSL_SOURCE_DIR}"
+        )
+    else()
+        CPMAddPackage(
+            NAME android_openssl
+            GITHUB_REPOSITORY KDAB/android_openssl
+            GIT_TAG master
+            GIT_SHALLOW TRUE
+        )
+    endif()
     include(${android_openssl_SOURCE_DIR}/android_openssl.cmake)
     add_android_openssl_libraries(${CMAKE_PROJECT_NAME})
 endif()

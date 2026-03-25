@@ -60,6 +60,9 @@ GeneratedFiles/
 gstreamer-1.0-android*
 localization/qgroundcontrol/
 
+# CMake configure_file copies from src/UTMSP(/)dummy for androiddeployqt
+src/QmlControls/QGroundControl/UTMSP/*.qml
+
 *.autosave
 .settings/
 

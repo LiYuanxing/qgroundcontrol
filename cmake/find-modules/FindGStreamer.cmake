@@ -443,6 +443,19 @@ if(GStreamer_FOUND AND NOT TARGET GStreamer::GStreamer)
             endif()
         endforeach()
 
+        # gstopengl (gst-plugins-base) pulls JPEG/PNG overlay and Graphene via Requires.private.
+        # When pkg_check_modules fails on the host (typical for Windows + Android NDK), we fall
+        # back to linking only libgstopengl.a and miss these symbols.
+        if(ANDROID AND "opengl" IN_LIST GSTREAMER_PLUGINS)
+            # Matches gstopengl.pc Requires.private (minus libs already pulled by GStreamer::Core).
+            target_link_libraries(GStreamer::Plugins INTERFACE
+                gstcontroller-1.0
+                jpeg
+                png16
+                graphene-1.0
+            )
+        endif()
+
         target_link_libraries(GStreamer::GStreamer INTERFACE GStreamer::Plugins)
     endif()
 endif()
