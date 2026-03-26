@@ -66,20 +66,28 @@ void RTCMMavlink::RTCMDataUpdate(QByteArrayView data)
 void RTCMMavlink::_sendMessageToVehicle(const mavlink_gps_rtcm_data_t &data)
 {
     QmlObjectListModel* const vehicles = MultiVehicleManager::instance()->vehicles();
+
     for (qsizetype i = 0; i < vehicles->count(); i++) {
         Vehicle* const vehicle = qobject_cast<Vehicle*>(vehicles->get(i));
-        const SharedLinkInterfacePtr sharedLink = vehicle->vehicleLinkManager()->primaryLink().lock();
-        if (sharedLink) {
-            mavlink_message_t message;
-            (void) mavlink_msg_gps_rtcm_data_encode_chan(
-                MAVLinkProtocol::instance()->getSystemId(),
-                MAVLinkProtocol::getComponentId(),
-                sharedLink->mavlinkChannel(),
-                &message,
-                &data
-            );
-            (void) vehicle->sendMessageOnLinkThreadSafe(sharedLink.get(), message);
+        if (!vehicle) {
+            continue;
         }
+
+        VehicleLinkManager* const vlm = vehicle->vehicleLinkManager();
+        const SharedLinkInterfacePtr sharedLink = vlm->primaryLink().lock();
+        if (!sharedLink) {
+            continue;
+        }
+
+        mavlink_message_t message;
+        (void) mavlink_msg_gps_rtcm_data_encode_chan(
+            MAVLinkProtocol::instance()->getSystemId(),
+            MAVLinkProtocol::getComponentId(),
+            sharedLink->mavlinkChannel(),
+            &message,
+            &data
+        );
+        (void) vehicle->sendMessageOnLinkThreadSafe(sharedLink.get(), message);
     }
 }
 

@@ -9,6 +9,8 @@
 
 #include "TCPLink.h"
 #include "DeviceInfo.h"
+#include "GPSManager.h"
+#include "GPSRtk.h"
 #include "QGCLoggingCategory.h"
 
 #include <QtCore/QThread>
@@ -34,6 +36,7 @@ TCPConfiguration::TCPConfiguration(const TCPConfiguration *copy, QObject *parent
     : LinkConfiguration(copy, parent)
     , _host(copy->host())
     , _port(copy->port())
+    , _rtcmBaseStation(copy->rtcmBaseStation())
 {
     // qCDebug(TCPLinkLog) << Q_FUNC_INFO << this;
 }
@@ -53,6 +56,17 @@ void TCPConfiguration::copyFrom(const LinkConfiguration *source)
 
     setHost(tcpSource->host());
     setPort(tcpSource->port());
+    setRtcmBaseStation(tcpSource->rtcmBaseStation());
+}
+
+void TCPConfiguration::setRtcmBaseStation(bool rtcmBaseStation)
+{
+    if (_rtcmBaseStation == rtcmBaseStation) {
+        return;
+    }
+
+    _rtcmBaseStation = rtcmBaseStation;
+    emit rtcmBaseStationChanged();
 }
 
 void TCPConfiguration::loadSettings(QSettings &settings, const QString &root)
@@ -61,6 +75,7 @@ void TCPConfiguration::loadSettings(QSettings &settings, const QString &root)
 
     setHost(settings.value(QStringLiteral("host"), host()).toString());
     setPort(static_cast<quint16>(settings.value(QStringLiteral("port"), port()).toUInt()));
+    setRtcmBaseStation(settings.value(QStringLiteral("rtcmBaseStation"), rtcmBaseStation()).toBool());
 
     settings.endGroup();
 }
@@ -71,6 +86,7 @@ void TCPConfiguration::saveSettings(QSettings &settings, const QString &root) co
 
     settings.setValue(QStringLiteral("host"), host());
     settings.setValue(QStringLiteral("port"), port());
+    settings.setValue(QStringLiteral("rtcmBaseStation"), rtcmBaseStation());
 
     settings.endGroup();
 }
@@ -282,11 +298,17 @@ void TCPLink::disconnect()
 
 void TCPLink::_onConnected()
 {
+    if (_tcpConfig->rtcmBaseStation()) {
+        GPSManager::instance()->gpsRtk()->resetTcpRtcmStream();
+    }
     emit connected();
 }
 
 void TCPLink::_onDisconnected()
 {
+    if (_tcpConfig->rtcmBaseStation()) {
+        GPSManager::instance()->gpsRtk()->resetTcpRtcmStream();
+    }
     emit disconnected();
 }
 
@@ -298,6 +320,13 @@ void TCPLink::_onErrorOccurred(const QString &errorString)
 
 void TCPLink::_onDataReceived(const QByteArray &data)
 {
+    if (_tcpConfig->rtcmBaseStation()) {
+        if (!data.isEmpty()) {
+            GPSManager::instance()->gpsRtk()->injectRtcmData(data);
+        }
+        return;
+    }
+
     emit bytesReceived(this, data);
 }
 

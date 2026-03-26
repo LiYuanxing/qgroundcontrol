@@ -40,4 +40,12 @@ GridLayout {
         text:                   subEditConfig.port.toString()
         inputMethodHints:       Qt.ImhFormattedNumbersOnly
     }
+
+    QGCCheckBoxSlider {
+        Layout.columnSpan:      2
+        Layout.fillWidth:       true
+        text:                   qsTr("RTCM base station source (corrections to vehicle via MAVLink, not MAVLink on this link)")
+        checked:                subEditConfig.rtcmBaseStation
+        onCheckedChanged:       subEditConfig.rtcmBaseStation = checked
+    }
 }

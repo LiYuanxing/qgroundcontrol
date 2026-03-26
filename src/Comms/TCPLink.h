@@ -31,6 +31,7 @@ class TCPConfiguration : public LinkConfiguration
 
     Q_PROPERTY(QString host READ host WRITE setHost NOTIFY hostChanged)
     Q_PROPERTY(quint16 port READ port WRITE setPort NOTIFY portChanged)
+    Q_PROPERTY(bool rtcmBaseStation READ rtcmBaseStation WRITE setRtcmBaseStation NOTIFY rtcmBaseStationChanged)
 
 public:
     explicit TCPConfiguration(const QString &name, QObject *parent = nullptr);
@@ -49,13 +50,18 @@ public:
     quint16 port() const { return _port; }
     void setPort(quint16 port) { if (port != _port) { _port = port; emit portChanged(); } }
 
+    bool rtcmBaseStation() const { return _rtcmBaseStation; }
+    void setRtcmBaseStation(bool rtcmBaseStation);
+
 signals:
     void hostChanged();
     void portChanged();
+    void rtcmBaseStationChanged();
 
 private:
     QHostAddress _host;
     quint16 _port = 5760;
+    bool _rtcmBaseStation = false;
 };
 
 /*===========================================================================*/

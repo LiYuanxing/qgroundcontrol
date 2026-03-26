@@ -26,9 +26,33 @@ static QtMessageHandler defaultHandler = nullptr;
 
 static void msgHandler(QtMsgType type, const QMessageLogContext &context, const QString &msg)
 {
-    // Filter via QLoggingCategory rules early
-    if (!QLoggingCategory(context.category).isDebugEnabled()) {
-        return;
+    // Filter by message type (rules such as qgc.*.debug=false must not hide qCInfo / qCWarning for that category)
+    if (context.category != nullptr && context.category[0] != '\0') {
+        const QLoggingCategory category(context.category);
+        switch (type) {
+        case QtDebugMsg:
+            if (!category.isDebugEnabled()) {
+                return;
+            }
+            break;
+        case QtInfoMsg:
+            if (!category.isInfoEnabled()) {
+                return;
+            }
+            break;
+        case QtWarningMsg:
+            if (!category.isWarningEnabled()) {
+                return;
+            }
+            break;
+        case QtCriticalMsg:
+            if (!category.isCriticalEnabled()) {
+                return;
+            }
+            break;
+        case QtFatalMsg:
+            break;
+        }
     }
 
     // Format the message using Qt's pattern

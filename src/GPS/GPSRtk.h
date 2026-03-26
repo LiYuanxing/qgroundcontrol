@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include <QtCore/QByteArray>
+#include <QtCore/QByteArrayView>
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QObject>
 #include <QtCore/QString>
@@ -39,6 +41,12 @@ public:
     bool connected() const;
     FactGroup *gpsRtkFactGroup();
 
+    /// Forward RTCM binary stream (e.g. TCP caster) to vehicles as MAVLink GPS_RTCM_DATA.
+    void injectRtcmData(QByteArrayView data);
+
+    /// Clear reassembly state for TCP RTCM (call on link connect/disconnect).
+    void resetTcpRtcmStream();
+
 private slots:
     void _satelliteInfoUpdate(const satellite_info_s &msg);
     void _sensorGnssRelativeUpdate(const sensor_gnss_relative_s &msg);
@@ -51,6 +59,9 @@ private:
     GPSProvider *_gpsProvider = nullptr;
     RTCMMavlink *_rtcmMavlink = nullptr;
     GPSRTKFactGroup *_gpsRtkFactGroup = nullptr;
+
+    /// RTCM3 reassembly when TCP sends NMEA + binary + RTCM in one stream.
+    QByteArray _tcpRtcmMixBuffer;
 
     std::atomic_bool _requestGpsStop = false;
 
