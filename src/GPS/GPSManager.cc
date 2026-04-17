@@ -14,6 +14,24 @@
 #include "SettingsManager.h"
 #include "RTKSettings.h"
 
+namespace {
+// RTCM 10403.x CRC-24Q
+uint32_t crc24q(const uint8_t* data, size_t len)
+{
+    uint32_t crc = 0;
+    for (size_t i = 0; i < len; ++i) {
+        crc ^= (static_cast<uint32_t>(data[i]) << 16U);
+        for (int k = 0; k < 8; ++k) {
+            crc <<= 1U;
+            if (crc & 0x1000000U) {
+                crc ^= 0x1864CFBU;
+            }
+        }
+    }
+    return crc & 0xFFFFFFU;
+}
+} // namespace
+
 GPSManager::GPSManager(QGCApplication* app, QGCToolbox* toolbox)
     : QGCTool(app, toolbox)
 {
@@ -59,6 +77,7 @@ void GPSManager::connectGPS(const QString& device, const QString& gps_type)
 
     //create RTCM device
     _rtcmMavlink = new RTCMMavlink(*_toolbox);
+    _tcpRtcmMixBuffer.clear();
 
     connect(_gpsProvider, &GPSProvider::RTCMDataUpdate, _rtcmMavlink, &RTCMMavlink::RTCMDataUpdate);
 
@@ -86,6 +105,69 @@ void GPSManager::disconnectGPS(void)
     }
     _gpsProvider = nullptr;
     _rtcmMavlink = nullptr;
+    _tcpRtcmMixBuffer.clear();
+}
+
+void GPSManager::resetTcpRtcmStream()
+{
+    _tcpRtcmMixBuffer.clear();
+}
+
+void GPSManager::injectRtcmData(QByteArray data)
+{
+    if (!_rtcmMavlink || data.isEmpty()) {
+        return;
+    }
+
+    _tcpRtcmMixBuffer.append(data);
+
+    while (_tcpRtcmMixBuffer.size() >= 6) {
+        const int syncIdx = _tcpRtcmMixBuffer.indexOf(static_cast<char>(0xD3));
+        if (syncIdx < 0) {
+            if (_tcpRtcmMixBuffer.size() > 4096) {
+                _tcpRtcmMixBuffer.clear();
+            }
+            break;
+        }
+        if (syncIdx > 0) {
+            _tcpRtcmMixBuffer.remove(0, syncIdx);
+        }
+
+        if (_tcpRtcmMixBuffer.size() < 3) {
+            break;
+        }
+
+        const uint8_t* const p = reinterpret_cast<const uint8_t*>(_tcpRtcmMixBuffer.constData());
+        if ((p[1] & 0xFCU) != 0U) {
+            _tcpRtcmMixBuffer.remove(0, 1);
+            continue;
+        }
+
+        const unsigned payloadLen = (static_cast<unsigned>(p[1] & 0x03U) << 8) | static_cast<unsigned>(p[2]);
+        if (payloadLen > 1023U) {
+            _tcpRtcmMixBuffer.remove(0, 1);
+            continue;
+        }
+
+        const unsigned frameLen = 3U + payloadLen + 3U;
+        if (_tcpRtcmMixBuffer.size() < static_cast<int>(frameLen)) {
+            break;
+        }
+
+        const uint32_t crcExpected = crc24q(p, 3U + payloadLen);
+        const uint32_t crcRx =
+            (static_cast<uint32_t>(p[frameLen - 3]) << 16) |
+            (static_cast<uint32_t>(p[frameLen - 2]) << 8)  |
+            static_cast<uint32_t>(p[frameLen - 1]);
+        if (crcExpected != crcRx) {
+            _tcpRtcmMixBuffer.remove(0, 1);
+            continue;
+        }
+
+        const QByteArray frame(reinterpret_cast<const char*>(p), static_cast<int>(frameLen));
+        _rtcmMavlink->RTCMDataUpdate(frame);
+        _tcpRtcmMixBuffer.remove(0, static_cast<int>(frameLen));
+    }
 }
 
 

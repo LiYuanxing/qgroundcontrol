@@ -14,6 +14,7 @@
 #include "RTCM/RTCMMavlink.h"
 #include <QGCToolbox.h>
 
+#include <QByteArray>
 #include <QString>
 #include <QObject>
 
@@ -32,6 +33,13 @@ public:
     void disconnectGPS  (void);
     bool connected      (void) const { return _gpsProvider && _gpsProvider->isRunning(); }
 
+public slots:
+    /// Forward RTCM binary stream (e.g. TCP caster) to vehicles as MAVLink GPS_RTCM_DATA.
+    void injectRtcmData(QByteArray data);
+
+    /// Clear reassembly state for TCP RTCM (call on link connect/disconnect).
+    void resetTcpRtcmStream();
+
 signals:
     void onConnect();
     void onDisconnect();
@@ -45,6 +53,9 @@ private slots:
 private:
     GPSProvider* _gpsProvider = nullptr;
     RTCMMavlink* _rtcmMavlink = nullptr;
+
+    /// RTCM3 reassembly when TCP sends NMEA + binary + RTCM in one stream.
+    QByteArray _tcpRtcmMixBuffer;
 
     std::atomic_bool _requestGpsStop; ///< signals the thread to quit
 };

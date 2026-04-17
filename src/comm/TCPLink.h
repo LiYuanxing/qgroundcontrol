@@ -38,6 +38,7 @@ public:
 
     Q_PROPERTY(quint16 port READ port WRITE setPort NOTIFY portChanged)
     Q_PROPERTY(QString host READ host WRITE setHost NOTIFY hostChanged)
+    Q_PROPERTY(bool rtcmBaseStation READ rtcmBaseStation WRITE setRtcmBaseStation NOTIFY rtcmBaseStationChanged)
 
     TCPConfiguration(const QString& name);
     TCPConfiguration(TCPConfiguration* source);
@@ -46,6 +47,9 @@ public:
     QString             host        (void) const                         { return _host; }
     void                setPort     (quint16 port);
     void                setHost     (const QString host);
+
+    bool                rtcmBaseStation(void) const                      { return _rtcmBaseStation; }
+    void                setRtcmBaseStation(bool rtcmBaseStation);
 
     //LinkConfiguration overrides
     LinkType    type                (void) override                                         { return LinkConfiguration::TypeTcp; }
@@ -58,10 +62,12 @@ public:
 signals:
     void portChanged(void);
     void hostChanged(void);
+    void rtcmBaseStationChanged(void);
 
 private:
     QString         _host;
     quint16         _port;
+    bool            _rtcmBaseStation = false;
 };
 
 class TCPLink : public LinkInterface

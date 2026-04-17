@@ -15,6 +15,8 @@
 #include "TCPLink.h"
 #include "LinkManager.h"
 #include "QGC.h"
+#include "QGCApplication.h"
+#include "QGCToolbox.h"
 #include <QHostInfo>
 #include <QSignalSpy>
 
@@ -77,7 +79,23 @@ void TCPLink::_readBytes()
             QByteArray buffer;
             buffer.resize(byteCount);
             _socket->read(buffer.data(), buffer.size());
-            emit bytesReceived(this, buffer);
+            if (_tcpConfig->rtcmBaseStation()) {
+#ifndef __mobile__
+                QObject* const gpsManager = qgcApp()->toolbox()->gpsManager();
+                if (gpsManager && !buffer.isEmpty()) {
+                    (void) QMetaObject::invokeMethod(gpsManager,
+                                                     "injectRtcmData",
+                                                     Qt::QueuedConnection,
+                                                     Q_ARG(QByteArray, buffer));
+                }
+                return;
+#else
+                // GPSManager is not available on mobile builds.
+                emit bytesReceived(this, buffer);
+#endif
+            } else {
+                emit bytesReceived(this, buffer);
+            }
 #ifdef TCPLINK_READWRITE_DEBUG
             writeDebugBytes(buffer.data(), buffer.size());
 #endif
@@ -94,6 +112,14 @@ void TCPLink::disconnect(void)
         _socket->disconnectFromHost(); // Disconnect tcp
         _socket->deleteLater(); // Make sure delete happens on correct thread
         _socket = nullptr;
+        if (_tcpConfig->rtcmBaseStation()) {
+#ifndef __mobile__
+            QObject* const gpsManager = qgcApp()->toolbox()->gpsManager();
+            if (gpsManager) {
+                (void) QMetaObject::invokeMethod(gpsManager, "resetTcpRtcmStream", Qt::QueuedConnection);
+            }
+#endif
+        }
         emit disconnected();
     }
 }
@@ -132,6 +158,14 @@ bool TCPLink::_hardwareConnect()
         return false;
     }
     _socketIsConnected = true;
+    if (_tcpConfig->rtcmBaseStation()) {
+#ifndef __mobile__
+        QObject* const gpsManager = qgcApp()->toolbox()->gpsManager();
+        if (gpsManager) {
+            (void) QMetaObject::invokeMethod(gpsManager, "resetTcpRtcmStream", Qt::QueuedConnection);
+        }
+#endif
+    }
     emit connected();
     return true;
 }
@@ -165,6 +199,7 @@ TCPConfiguration::TCPConfiguration(TCPConfiguration* source) : LinkConfiguration
 {
     _port    = source->port();
     _host    = source->host();
+    _rtcmBaseStation = source->rtcmBaseStation();
 }
 
 void TCPConfiguration::copyFrom(LinkConfiguration *source)
@@ -172,18 +207,34 @@ void TCPConfiguration::copyFrom(LinkConfiguration *source)
     LinkConfiguration::copyFrom(source);
     auto* usource = qobject_cast<TCPConfiguration*>(source);
     Q_ASSERT(usource != nullptr);
-    _port    = usource->port();
-    _host = usource->host();
+    setPort(usource->port());
+    setHost(usource->host());
+    setRtcmBaseStation(usource->rtcmBaseStation());
 }
 
 void TCPConfiguration::setPort(quint16 port)
 {
-    _port = port;
+    if (_port != port) {
+        _port = port;
+        emit portChanged();
+    }
 }
 
 void TCPConfiguration::setHost(const QString host)
 {
-    _host = host;
+    if (_host != host) {
+        _host = host;
+        emit hostChanged();
+    }
+}
+
+void TCPConfiguration::setRtcmBaseStation(bool rtcmBaseStation)
+{
+    if (_rtcmBaseStation == rtcmBaseStation) {
+        return;
+    }
+    _rtcmBaseStation = rtcmBaseStation;
+    emit rtcmBaseStationChanged();
 }
 
 void TCPConfiguration::saveSettings(QSettings& settings, const QString& root)
@@ -191,6 +242,7 @@ void TCPConfiguration::saveSettings(QSettings& settings, const QString& root)
     settings.beginGroup(root);
     settings.setValue("port", (int)_port);
     settings.setValue("host", _host);
+    settings.setValue("rtcmBaseStation", _rtcmBaseStation);
     settings.endGroup();
 }
 
@@ -199,5 +251,6 @@ void TCPConfiguration::loadSettings(QSettings& settings, const QString& root)
     settings.beginGroup(root);
     _port = (quint16)settings.value("port", QGC_TCP_PORT).toUInt();
     _host = settings.value("host", _host).toString();
+    _rtcmBaseStation = settings.value("rtcmBaseStation", _rtcmBaseStation).toBool();
     settings.endGroup();
 }
