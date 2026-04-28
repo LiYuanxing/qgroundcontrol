@@ -115,8 +115,16 @@ void GPSManager::resetTcpRtcmStream()
 
 void GPSManager::injectRtcmData(QByteArray data)
 {
-    if (!_rtcmMavlink || data.isEmpty()) {
+    if (data.isEmpty()) {
         return;
+    }
+
+    if (!_rtcmMavlink) {
+        if (!_toolbox) {
+            return;
+        }
+        _rtcmMavlink = new RTCMMavlink(*_toolbox);
+        _tcpRtcmMixBuffer.clear();
     }
 
     _tcpRtcmMixBuffer.append(data);
@@ -165,6 +173,7 @@ void GPSManager::injectRtcmData(QByteArray data)
         }
 
         const QByteArray frame(reinterpret_cast<const char*>(p), static_cast<int>(frameLen));
+
         _rtcmMavlink->RTCMDataUpdate(frame);
         _tcpRtcmMixBuffer.remove(0, static_cast<int>(frameLen));
     }
