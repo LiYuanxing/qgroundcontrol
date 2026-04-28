@@ -17,6 +17,9 @@
 #include "QGC.h"
 #include "QGCApplication.h"
 #include "QGCToolbox.h"
+#ifndef __mobile__
+#include "GPSManager.h"
+#endif
 #include <QHostInfo>
 #include <QSignalSpy>
 
